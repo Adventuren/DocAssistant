@@ -6,7 +6,7 @@ Built with **ASP.NET Core 8** and an **OpenAI-compatible API**, using retrieval-
 
 > **This is a demo project.** Brightline Property Management and its policy documents are fictional sample data. It runs locally and has not been deployed for a real business. Without an API key it runs in demo mode; add a key to get full AI answers.
 
-![screenshot](screenshot.png)
+![screenshot](screenshot2.png)
 
 ## Features
 
