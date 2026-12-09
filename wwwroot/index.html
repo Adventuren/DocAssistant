@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brightline Tenant Assistant</title>
+  <style>
+    :root { --bg:#eef2f6; --card:#fff; --ink:#1d2a36; --muted:#6a7785; --accent:#1f5f8b; --bot:#eef3f8; --warn:#fff4e5; --warnInk:#8a5300; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink);
+           min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px; }
+    .chat { width:100%; max-width:480px; height:680px; max-height:calc(100vh - 32px); background:var(--card);
+            border-radius:16px; box-shadow:0 10px 40px rgba(20,40,60,.15); display:flex; flex-direction:column; overflow:hidden; }
+    header { background:var(--accent); color:#fff; padding:16px 18px; display:flex; justify-content:space-between; align-items:center; }
+    header h1 { margin:0; font-size:17px; }
+    header p { margin:2px 0 0; font-size:13px; opacity:.85; }
+    header a { color:#fff; font-size:12.5px; opacity:.85; }
+    #log { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
+    .msg { max-width:86%; padding:10px 13px; border-radius:14px; line-height:1.45; font-size:14.5px; white-space:pre-wrap; }
+    .user { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:4px; }
+    .bot { align-self:flex-start; background:var(--bot); border-bottom-left-radius:4px; }
+    .handoff { background:var(--warn); color:var(--warnInk); }
+    .typing { color:var(--muted); font-style:italic; }
+    .sources { margin-top:8px; display:flex; flex-wrap:wrap; gap:5px; }
+    .src { font-size:11.5px; background:#fff; border:1px solid #cfdbe6; color:var(--accent); border-radius:6px; padding:3px 7px; }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; padding:0 16px 10px; }
+    .chips button { border:1px solid #cfdbe6; background:#fff; color:var(--accent); border-radius:999px; padding:6px 11px; font-size:12.5px; cursor:pointer; }
+    .email { padding:0 12px 6px; }
+    .email input { width:100%; border:1px dashed #cfdbe6; border-radius:8px; padding:7px 10px; font-size:13px; color:var(--muted); outline:none; }
+    form { display:flex; gap:8px; padding:10px 12px 12px; border-top:1px solid #e3eaf0; }
+    form input { flex:1; border:1px solid #cfdbe6; border-radius:10px; padding:11px 12px; font-size:14.5px; outline:none; }
+    form input:focus, .email input:focus { border-color:var(--accent); }
+    form button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:0 16px; font-weight:600; cursor:pointer; }
+    form button:disabled { opacity:.5; cursor:default; }
+  </style>
+</head>
+<body>
+  <div class="chat">
+    <header>
+      <div>
+        <h1>🏢 Brightline Tenant Assistant</h1>
+        <p>Answers from our policies, with sources</p>
+      </div>
+      <a href="/logs.html">View log</a>
+    </header>
+    <div id="log"></div>
+    <div class="chips" id="chips">
+      <button>When is rent late?</button>
+      <button>How long until I get my deposit back?</button>
+      <button>Can I have a dog?</button>
+      <button>Can I sublet my apartment?</button>
+    </div>
+    <div class="email"><input id="email" type="email" placeholder="Your email (optional, for questions we pass to the team)"></div>
+    <form id="form">
+      <input id="input" placeholder="Ask a question…" autocomplete="off" maxlength="1000">
+      <button id="send">Ask</button>
+    </form>
+  </div>
+
+  <script>
+    const log = document.getElementById('log');
+    const input = document.getElementById('input');
+    const email = document.getElementById('email');
+    const send = document.getElementById('send');
+
+    function add(cls, text) {
+      const div = document.createElement('div');
+      div.className = `msg ${cls}`;
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+      return div;
+    }
+
+    function addAnswer(data) {
+      const div = add(data.handedOff ? 'bot handoff' : 'bot', data.answer);
+      if (data.sources && data.sources.length) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sources';
+        data.sources.forEach((s, i) => {
+          const tag = document.createElement('span');
+          tag.className = 'src';
+          tag.textContent = `📄 ${s.document} › ${s.section}`;
+          wrap.appendChild(tag);
+        });
+        div.appendChild(wrap);
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function ask(question) {
+      question = question.trim();
+      if (!question) return;
+      add('user', question);
+      input.value = '';
+      send.disabled = true;
+      const typing = add('bot typing', 'Checking our documents…');
+
+      try {
+        const res = await fetch('/api/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question, email: email.value.trim() || null })
+        });
+        const data = await res.json();
+        typing.remove();
+        if (res.ok) addAnswer(data);
+        else add('bot handoff', data.error || 'Something went wrong. Please try again.');
+      } catch {
+        typing.remove();
+        add('bot handoff', 'Connection problem. Please try again.');
+      } finally {
+        send.disabled = false;
+        input.focus();
+      }
+    }
+
+    document.getElementById('form').addEventListener('submit', e => { e.preventDefault(); ask(input.value); });
+    document.getElementById('chips').addEventListener('click', e => {
+      if (e.target.tagName === 'BUTTON') ask(e.target.textContent);
+    });
+
+    add('bot', "Hi! I can answer questions about rent, maintenance, leases, deposits, pets and parking. If I'm not sure, I'll pass your question to our team.");
+  </script>
+</body>
+</html>

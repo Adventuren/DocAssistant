@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assistant Log</title>
+  <style>
+    :root { --bg:#eef2f6; --card:#fff; --ink:#1d2a36; --muted:#6a7785; --accent:#1f5f8b; --ok:#e6f4ea; --okInk:#1e6b34; --warn:#fff4e5; --warnInk:#8a5300; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); padding:16px; }
+    .wrap { max-width:1000px; margin:0 auto; }
+    h1 { font-size:20px; margin:8px 0 4px; }
+    .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+    .top a { color:var(--accent); font-size:14px; }
+    .stats { display:flex; gap:10px; margin:14px 0; flex-wrap:wrap; }
+    .stat { background:var(--card); border-radius:12px; padding:12px 16px; min-width:140px; box-shadow:0 2px 8px rgba(20,40,60,.06); }
+    .stat b { display:block; font-size:22px; }
+    .stat span { font-size:12.5px; color:var(--muted); }
+    .table { background:var(--card); border-radius:12px; overflow-x:auto; box-shadow:0 2px 8px rgba(20,40,60,.06); }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; }
+    th, td { text-align:left; padding:10px 12px; border-bottom:1px solid #e9eef3; vertical-align:top; }
+    th { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
+    .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; }
+    .answered { background:var(--ok); color:var(--okInk); }
+    .handed { background:var(--warn); color:var(--warnInk); }
+    .muted { color:var(--muted); font-size:12.5px; }
+    .empty { padding:30px; text-align:center; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <h1>Assistant log</h1>
+      <a href="/">← Back to assistant</a>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="table"><table>
+      <thead><tr><th>Time</th><th>Question</th><th>Result</th><th>Answer / reason</th><th>Sources</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </div>
+
+  <script>
+    const esc = s => (s ?? '').toString().replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+    async function load() {
+      const res = await fetch('/api/logs?count=200');
+      const items = await res.json();
+      const handed = items.filter(i => i.handedOff).length;
+      const avg = items.length ? Math.round(items.reduce((a, i) => a + i.latencyMs, 0) / items.length) : 0;
+
+      document.getElementById('stats').innerHTML = `
+        <div class="stat"><b>${items.length}</b><span>Questions logged</span></div>
+        <div class="stat"><b>${items.length - handed}</b><span>Answered with sources</span></div>
+        <div class="stat"><b>${handed}</b><span>Handed to a person</span></div>
+        <div class="stat"><b>${avg} ms</b><span>Average response time</span></div>`;
+
+      const rows = document.getElementById('rows');
+      if (!items.length) {
+        rows.innerHTML = '<tr><td colspan="5" class="empty">No questions yet. Ask something in the assistant.</td></tr>';
+        return;
+      }
+      rows.innerHTML = items.map(i => `
+        <tr>
+          <td class="muted">${esc(new Date(i.timestampUtc).toLocaleString())}</td>
+          <td>${esc(i.question)}${i.customerEmail ? `<div class="muted">${esc(i.customerEmail)}</div>` : ''}</td>
+          <td><span class="badge ${i.handedOff ? 'handed' : 'answered'}">${i.handedOff ? 'Handed off' : 'Answered'}</span>
+              <div class="muted">${esc(i.mode)}</div></td>
+          <td>${i.handedOff ? `<span class="muted">${esc(i.handoffReason)}</span>` : esc(i.answer)}</td>
+          <td class="muted">${(i.sources || []).map(s => esc(`${s.document} › ${s.section}`)).join('<br>')}</td>
+        </tr>`).join('');
+    }
+    load();
+  </script>
+</body>
+</html>
